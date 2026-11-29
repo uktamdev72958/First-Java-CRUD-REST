@@ -9,28 +9,20 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.Route;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
-
 @Route("")
 public class StudentView extends VerticalLayout {
-
+    private final StudentService studentService;
     private final Grid<Student> grid = new Grid<>(Student.class, false);
     private final TextField nameField = new TextField("Student name");
     private final TextField emailField = new TextField("Email");
     private final TextField majorField = new TextField("Major");
-
-    private final List<Student> students = new ArrayList<>();
-    private final AtomicLong nextId = new AtomicLong(1);
-
     private Student selectedStudent;
 
-    public StudentView() {
+    public StudentView(StudentService studentService) {
+        this.studentService = studentService;
         setSizeFull();
         setPadding(true);
         setSpacing(true);
-
         add(new H2("Student Management System"));
 
         grid.addColumn(Student::getId).setHeader("ID");
@@ -38,10 +30,8 @@ public class StudentView extends VerticalLayout {
         grid.addColumn(Student::getEmail).setHeader("Email");
         grid.addColumn(Student::getMajor).setHeader("Major");
         grid.setWidthFull();
-
         grid.asSingleSelect().addValueChangeListener(event -> {
             selectedStudent = event.getValue();
-
             if (selectedStudent != null) {
                 nameField.setValue(selectedStudent.getName());
                 emailField.setValue(selectedStudent.getEmail());
@@ -49,55 +39,26 @@ public class StudentView extends VerticalLayout {
             }
         });
 
-        Button addButton = new Button("Add Student", event -> addStudent());
-        Button updateButton = new Button("Update Student", event -> updateStudent());
-        Button deleteButton = new Button("Delete Student", event -> deleteStudent());
-        Button clearButton = new Button("Clear", event -> clearForm());
-
-        HorizontalLayout form = new HorizontalLayout(
-                nameField, emailField, majorField
-        );
+        HorizontalLayout form = new HorizontalLayout(nameField, emailField, majorField);
         form.setWidthFull();
-
         HorizontalLayout buttons = new HorizontalLayout(
-                addButton, updateButton, deleteButton, clearButton
-        );
-
+                new Button("Add Student", event -> addStudent()),
+                new Button("Update Student", event -> updateStudent()),
+                new Button("Delete Student", event -> deleteStudent()),
+                new Button("Clear", event -> clearForm()));
         add(form, buttons, grid);
-
-        // Example data
-        students.add(new Student(
-                nextId.getAndIncrement(),
-                "Ali Karimov",
-                "ali@example.com",
-                "Computer Engineering"
-        ));
-
-        students.add(new Student(
-                nextId.getAndIncrement(),
-                "John Smith",
-                "john@example.com",
-                "Artificial Intelligence"
-        ));
-
         refreshGrid();
     }
 
     private void addStudent() {
-        if (!validateForm()) {
-            return;
+        try {
+            studentService.create(formStudent());
+            refreshGrid();
+            clearForm();
+            Notification.show("Student added successfully!");
+        } catch (IllegalArgumentException exception) {
+            Notification.show(exception.getMessage());
         }
-
-        students.add(new Student(
-                nextId.getAndIncrement(),
-                nameField.getValue().trim(),
-                emailField.getValue().trim(),
-                majorField.getValue().trim()
-        ));
-
-        refreshGrid();
-        clearForm();
-        Notification.show("Student added successfully!");
     }
 
     private void updateStudent() {
@@ -105,18 +66,18 @@ public class StudentView extends VerticalLayout {
             Notification.show("Select a student to update.");
             return;
         }
-
-        if (!validateForm()) {
-            return;
+        try {
+            Student updated = studentService.update(selectedStudent.getId(), formStudent());
+            if (updated == null) {
+                Notification.show("Student no longer exists.");
+            } else {
+                refreshGrid();
+                clearForm();
+                Notification.show("Student updated successfully!");
+            }
+        } catch (IllegalArgumentException exception) {
+            Notification.show(exception.getMessage());
         }
-
-        selectedStudent.setName(nameField.getValue().trim());
-        selectedStudent.setEmail(emailField.getValue().trim());
-        selectedStudent.setMajor(majorField.getValue().trim());
-
-        refreshGrid();
-        clearForm();
-        Notification.show("Student updated successfully!");
     }
 
     private void deleteStudent() {
@@ -124,22 +85,14 @@ public class StudentView extends VerticalLayout {
             Notification.show("Select a student to delete.");
             return;
         }
-
-        students.remove(selectedStudent);
+        studentService.delete(selectedStudent.getId());
         refreshGrid();
         clearForm();
         Notification.show("Student deleted successfully!");
     }
 
-    private boolean validateForm() {
-        if (nameField.getValue().isBlank()
-                || emailField.getValue().isBlank()
-                || majorField.getValue().isBlank()) {
-            Notification.show("Please fill in all fields.");
-            return false;
-        }
-
-        return true;
+    private Student formStudent() {
+        return new Student(0L, nameField.getValue(), emailField.getValue(), majorField.getValue());
     }
 
     private void clearForm() {
@@ -151,52 +104,6 @@ public class StudentView extends VerticalLayout {
     }
 
     private void refreshGrid() {
-        grid.setItems(new ArrayList<>(students));
-    }
-
-    public static class Student {
-        private long id;
-        private String name;
-        private String email;
-        private String major;
-
-        public Student() {
-        }
-
-        public Student(long id, String name, String email, String major) {
-            this.id = id;
-            this.name = name;
-            this.email = email;
-            this.major = major;
-        }
-
-        public long getId() {
-            return id;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getEmail() {
-            return email;
-        }
-
-        public void setEmail(String email) {
-            this.email = email;
-        }
-
-        public String getMajor() {
-            return major;
-        }
-
-        public void setMajor(String major) {
-            this.major = major;
-        }
+        grid.setItems(studentService.findAll(null));
     }
 }
-
